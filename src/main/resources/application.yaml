@@ -62,6 +62,10 @@ app:
       test-faktura: ${KAFKA_TOPIC_TEST_FAKTURA}
 
 management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
   endpoint:
     health:
       probes:

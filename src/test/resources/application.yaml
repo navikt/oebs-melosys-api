@@ -46,3 +46,9 @@ app:
     topics:
       faktura-status: faktura-status-topic
       test-faktura: test-faktura-topic
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

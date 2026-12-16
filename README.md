@@ -115,8 +115,26 @@ Unit tests are set up using JUnit and Mockito.
 
 ## Monitoring and Alerting
 
-No alerting is currently configured for this service. Alerting for the invoice flow is handled on the Melosys side.
-Issues can be detected by observing `KallLogg` entries in the OEBS database, or through errors reported by Melosys.
+Alerts for this service are defined centrally in [navikt/oebs-alerts](https://github.com/navikt/oebs-alerts) and routed to Slack through the shared `AlertmanagerConfig`.
+Each alert links back to this section.
+
+The application exposes Prometheus metrics on `/actuator/prometheus`. Only `health` and `prometheus` are exposed through Actuator.
+In addition to the standard JVM, Logback and HikariCP metrics, the service publishes:
+
+| Metric | Description |
+|--------|-------------|
+| `oebs_melosys_fakturastatus_job_total{result="success\|failure"}` | Runs of the Quartz job that sends invoice status from OEBS to Kafka |
+| `oebs_melosys_kafka_listener_errors_total` | Invoice messages that failed in the Kafka listener and were handled by `kafkaErrorHandler` |
+| `kafka_consumer_fetch_manager_records_lag_max` | Consumer lag on the invoice topic, from `MicrometerConsumerListener` |
+
+When an alert fires:
+
+- **Instance down, pod restarts or OOM kill:** check pod events and logs in the namespace `team-oebs`, and look for failing health checks or memory pressure.
+- **Error logs, listener errors or failed invoice status job:** search the logs for the correlation ID and check `KallLogg` entries in the OEBS database. Database or PL/SQL errors usually point to OEBS.
+- **Consumer lag:** check that the listener is running and that the OEBS database responds. Lag that keeps growing means invoices from Melosys are not imported.
+- **No successful invoice status job:** check the Quartz tables and logs for the last run. Only one pod runs the job because the job store is clustered.
+
+Issues can also be detected by observing `KallLogg` entries in the OEBS database, or through errors reported by Melosys.
 
 Standard application monitoring is available via Grafana dashboards:
 - [Grafana dashboard for t1](https://grafana.nav.cloud.nais.io/a/nais-apm-app/services/team-oebs/oebs-melosys-api-t1?namespace=team-oebs&environment=dev-fss)

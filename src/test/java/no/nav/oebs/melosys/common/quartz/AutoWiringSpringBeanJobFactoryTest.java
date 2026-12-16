@@ -1,5 +1,6 @@
 package no.nav.oebs.melosys.common.quartz;
 
+import no.nav.oebs.melosys.config.metrics.MelosysMetrics;
 import no.nav.oebs.melosys.kafka.ScheduledFakturaStatusProducer;
 import no.nav.oebs.melosys.kafka.StatusFakturaProducerService;
 import org.junit.jupiter.api.AfterEach;
@@ -26,6 +27,7 @@ class AutoWiringSpringBeanJobFactoryTest {
         statusFakturaProducerService = mock(StatusFakturaProducerService.class);
         applicationContext = new GenericApplicationContext();
         applicationContext.registerBean(StatusFakturaProducerService.class, () -> statusFakturaProducerService);
+        applicationContext.registerBean(MelosysMetrics.class, () -> mock(MelosysMetrics.class));
         applicationContext.refresh();
     }
 
