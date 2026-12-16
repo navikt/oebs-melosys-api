@@ -3,6 +3,7 @@ package no.nav.oebs.melosys.kafka;
 import java.util.HashMap;
 import java.util.Map;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import no.nav.oebs.melosys.db.entity.FakturaStatus;
 import no.nav.oebs.melosys.exception.InputValidationException;
 import no.nav.oebs.melosys.exception.JsonMappingException;
@@ -38,9 +39,10 @@ public class KafkaConfig {
 
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory(
-            KafkaProperties properties) {
+            KafkaProperties properties,
+            MeterRegistry meterRegistry) {
         ConcurrentKafkaListenerContainerFactory<String, String> factory = new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(kafkaConsumerFactory(properties));
+        factory.setConsumerFactory(kafkaConsumerFactory(properties, meterRegistry));
         factory.getContainerProperties().setAckMode(AckMode.MANUAL_IMMEDIATE);
         factory.getContainerProperties().setCommitLogLevel(LogIfLevelEnabled.Level.INFO); // log commits av offset
 
@@ -62,8 +64,10 @@ public class KafkaConfig {
         return errorHandler;
     }
 
-    private ConsumerFactory<String, String> kafkaConsumerFactory(KafkaProperties properties) {
-        return new DefaultKafkaConsumerFactory<>(consumerProps(properties));
+    private ConsumerFactory<String, String> kafkaConsumerFactory(KafkaProperties properties, MeterRegistry meterRegistry) {
+        DefaultKafkaConsumerFactory<String, String> consumerFactory = new DefaultKafkaConsumerFactory<>(consumerProps(properties));
+        consumerFactory.addListener(new MicrometerConsumerListener<>(meterRegistry));
+        return consumerFactory;
     }
 
     private Map<String, Object> consumerProps(KafkaProperties properties) {

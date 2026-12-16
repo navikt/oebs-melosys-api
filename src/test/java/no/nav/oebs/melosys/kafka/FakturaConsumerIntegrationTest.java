@@ -1,14 +1,15 @@
 package no.nav.oebs.melosys.kafka;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import no.nav.oebs.melosys.db.repository.PlsqlProcedureRepository;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -16,6 +17,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -48,14 +50,17 @@ class FakturaConsumerIntegrationTest {
     @MockitoSpyBean
     private KafkaErrorHandler kafkaErrorHandler;
 
+    @Value("${spring.kafka.bootstrap-servers}")
+    private String bootstrapServers;
+
     @Autowired
-    private EmbeddedKafkaBroker embeddedKafkaBroker;
+    private MeterRegistry meterRegistry;
 
     private KafkaTemplate<String, String> testProducer;
 
     @BeforeEach
     void setUp() {
-        var producerProps = KafkaTestUtils.producerProps(embeddedKafkaBroker);
+        var producerProps = KafkaTestUtils.producerProps(bootstrapServers);
         testProducer = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(producerProps));
         when(plsqlProcedureRepository.generateAndSetCorrelationId()).thenReturn("test-correlation-id");
     }
@@ -72,10 +77,11 @@ class FakturaConsumerIntegrationTest {
                 .untilAsserted(() ->
                         verify(kafkaErrorHandler, atLeastOnce()).handleError(any(), any(), any())
                 );
+        assertThat(meterRegistry.get("oebs.melosys.kafka.listener.errors").counter().count()).isPositive();
     }
 
     @Test
-    void whenListenerSucceeds_errorHandlerIsNotInvoked() throws Exception {
+    void whenListenerSucceeds_errorHandlerIsNotInvoked() {
         var okResult = new no.nav.oebs.melosys.db.repository.PlsqlProcedureResult(null, 0, "OK");
         when(plsqlProcedureRepository.executeInOutProcedure(anyString(), anyString())).thenReturn(okResult);
 
@@ -88,5 +94,14 @@ class FakturaConsumerIntegrationTest {
                 );
 
         verify(kafkaErrorHandler, never()).handleError(any(), any(), any());
+    }
+
+    @Test
+    void consumerExposesKafkaClientMetrics() {
+        await()
+                .atMost(10, TimeUnit.SECONDS)
+                .untilAsserted(() ->
+                        assertThat(meterRegistry.find("kafka.consumer.fetch.manager.records.lag.max").meters()).isNotEmpty()
+                );
     }
 }
